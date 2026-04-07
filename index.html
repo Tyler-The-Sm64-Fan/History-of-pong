@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>History Of Pong</title>
+</head>
+<body>
+
+<h1>The History of Pong</h1>
+<p>Pong is one of the earliest arcade video games. It is a table tennis sports game featuring simple two-dimensional graphics, manufactured by Atari and originally released in 1972. It was created by Allan Alcorn as a training exercise assigned to him by Atari co-founder Nolan Bushnell.</p>
+
+<p>The game was the first video game to reach mainstream popularity, and it helped to establish the video game industry along with the Magnavox Odyssey. Soon after its release, several companies began producing games that closely copied its gameplay.</p>
+
+<h1>How to Play</h1>
+<p>Move your paddle up and down to hit the ball back to the opponent. If the ball passes your paddle, the opponent scores a point.</p>
+<ul>
+    <li><strong>Player 1:</strong> Use 'W' for Up and 'S' for Down.</li>
+    <li><strong>Player 2:</strong> Use the 'Up Arrow' and 'Down Arrow'.</li>
+    <li><strong>Mobile:</strong> Drag your finger on your side of the screen.</li>
+</ul>
+
+<hr>
+
+<button onclick="goFullScreen()" style="padding: 20px; font-size: 18px; cursor: pointer; font-weight: bold;">
+    CLICK FOR FULL SCREEN PONG
+</button>
+
+<div id="gameContainer" style="width: 100%; height: 600px; background: #000; position: relative; margin-top: 20px;">
+
+    <div id="loading-screen" style="position: absolute; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 30; color: white; font-family: 'Courier New', Courier, monospace;">
+        <div style="font-size: 20px; letter-spacing: 2px;">LOADING PLEASE WAIT</div>
+        <div id="progress-container" style="width: 250px; height: 30px; border: 4px solid #fff; margin-top: 20px; padding: 4px;">
+            <div id="progress-bar" style="width: 0%; height: 100%; background: #fff;"></div>
+        </div>
+    </div>
+
+    <div id="menu" style="position: absolute; text-align: center; background: #000; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; white-space: pre; color: white; font-family: 'Courier New', Courier, monospace;">
+<div style="font-size: 12px; margin-bottom: 20px;">
+█▀█ █▀█ █▄░█ █▀▀
+█▀▀ █▄█ █░▀█ █▄█
+</div>
+        <button class="btn" onclick="startGame(1)" style="background: none; border: 4px solid #fff; color: #fff; padding: 10px; margin: 15px; cursor: pointer; font-family: monospace; font-size: 14px;">
+█▀█ █▄░█ █▀▀
+█▄█ █░▀█ ██▄
+(1 PLAYER)
+        </button>
+        <button class="btn" onclick="startGame(2)" style="background: none; border: 4px solid #fff; color: #fff; padding: 10px; margin: 15px; cursor: pointer; font-family: monospace; font-size: 14px;">
+▀█ █▀█
+█▄ █▀▀
+(2 PLAYER)
+        </button>
+    </div>
+
+    <canvas id="pongCanvas" style="display: none; background-color: #000; border-top: 8px solid #fff; border-bottom: 8px solid #fff; width: 100%; height: 100%;"></canvas>
+    </div>
+
+<script>
+    const canvas = document.getElementById("pongCanvas");
+    const ctx = canvas.getContext("2d");
+    const menu = document.getElementById("menu");
+    const loadingScreen = document.getElementById("loading-screen");
+    const progressBar = document.getElementById("progress-bar");
+    const container = document.getElementById("gameContainer");
+
+    // Full Screen Trigger
+    function goFullScreen() {
+        if (container.requestFullscreen) {
+            container.requestFullscreen();
+        } else if (container.webkitRequestFullscreen) {
+            container.webkitRequestFullscreen();
+        } else if (container.msRequestFullscreen) {
+            container.msRequestFullscreen();
+        }
+    }
+
+    // Adjust canvas resolution on resize or fullscreen
+    function syncCanvasSize() {
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+    }
+    window.addEventListener('resize', syncCanvasSize);
+
+    // --- LOADING LOGIC ---
+    let loadPercent = 0;
+    const loadInterval = setInterval(() => {
+        loadPercent += Math.random() * 5;
+        if (loadPercent >= 100) {
+            loadPercent = 100;
+            clearInterval(loadInterval);
+            setTimeout(() => {
+                loadingScreen.style.display = "none";
+                menu.style.display = "flex";
+            }, 500);
+        }
+        progressBar.style.width = loadPercent + "%";
+    }, 100);
+
+    // --- GAME LOGIC ---
+    let audioCtx = null;
+    let gameMode = 1;
+    let gameRunning = false;
+    const keys = {};
+
+    function startGame(mode) {
+        gameMode = mode;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        menu.style.display = "none";
+        canvas.style.display = "block";
+        syncCanvasSize();
+        gameRunning = true;
+        loop();
+    }
+
+    function playSound(freq, duration) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const p1 = { x: 20, y: 100, w: 12, h: 80 };
+    const p2 = { x: 0, y: 100, w: 12, h: 80 };
+    const ball = { x: 300, y: 200, size: 12, dx: 6, dy: 4 };
+    let p1Score = 0;
+    let p2Score = 0;
+
+    window.addEventListener("keydown", e => keys[e.code] = true);
+    window.addEventListener("keyup", e => keys[e.code] = false);
+
+    function handlePointer(e) {
+        if (!gameRunning) return;
+        const rect = canvas.getBoundingClientRect();
+        const points = e.touches ? Array.from(e.touches) : [e];
+        points.forEach(p => {
+            const tx = (p.clientX - rect.left) * (canvas.width / rect.width);
+            const ty = (p.clientY - rect.top) * (canvas.height / rect.height);
+            if (gameMode === 1) p1.y = ty - p1.h/2;
+            else {
+                if (tx < canvas.width / 2) p1.y = ty - p1.h/2;
+                else p2.y = ty - p2.h/2;
+            }
+        });
+        if (e.cancelable) e.preventDefault();
+    }
+
+    window.addEventListener("mousedown", handlePointer);
+    window.addEventListener("mousemove", e => { if(e.buttons > 0) handlePointer(e); });
+    window.addEventListener("touchstart", handlePointer, {passive:false});
+    window.addEventListener("touchmove", handlePointer, {passive:false});
+
+    function update() {
+        if (!gameRunning) return;
+        p2.x = canvas.width - 32;
+
+        if (keys['KeyW']) p1.y -= 8;
+        if (keys['KeyS']) p1.y += 8;
+        if (gameMode === 2) {
+            if (keys['ArrowUp']) p2.y -= 8;
+            if (keys['ArrowDown']) p2.y += 8;
+        }
+
+        ball.x += ball.dx;
+        ball.y += ball.dy;
+        if (ball.y <= 0 || ball.y + ball.size >= canvas.height) { ball.dy *= -1; playSound(400, 0.08); }
+
+        if (ball.x <= p1.x + p1.w && ball.y + ball.size >= p1.y && ball.y <= p1.y + p1.h) {
+            ball.dx = Math.abs(ball.dx) + 0.3;
+            ball.dy = (ball.y + ball.size/2 - (p1.y + p1.h/2)) * 0.3;
+            ball.x = p1.x + p1.w;
+            playSound(600, 0.08);
+        }
+        if (ball.x + ball.size >= p2.x && ball.y + ball.size >= p2.y && ball.y <= p2.y + p2.h) {
+            ball.dx = -Math.abs(ball.dx) - 0.3;
+            ball.dy = (ball.y + ball.size/2 - (p2.y + p2.h/2)) * 0.3;
+            ball.x = p2.x - ball.size;
+            playSound(600, 0.08);
+        }
+
+        if (ball.x < 0) { p2Score++; resetBall("p2"); }
+        if (ball.x > canvas.width) { p1Score++; resetBall("p1"); }
+
+        if (gameMode === 1 && ball.x > canvas.width/2) {
+            const target = ball.y + ball.size/2;
+            const bCenter = p2.y + p2.h/2;
+            if (bCenter < target - 10) p2.y += 5.8;
+            else if (bCenter > target + 10) p2.y -= 5.8;
+        }
+        [p1, p2].forEach(p => {
+            if (p.y < 0) p.y = 0;
+            if (p.y + p.h > canvas.height) p.y = canvas.height - p.h;
+        });
+    }
+
+    function resetBall(winner) {
+        playSound(150, 0.4);
+        ball.x = canvas.width/2; ball.y = canvas.height/2;
+        ball.dx = (winner === "p1" ? -7 : 7);
+        ball.dy = (Math.random() - 0.5) * 10;
+    }
+
+    function draw() {
+        if (!gameRunning) return;
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.setLineDash([15, 15]); ctx.strokeStyle = "#fff"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(canvas.width/2, 0); ctx.lineTo(canvas.width/2, canvas.height); ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.font = "bold 80px Courier"; ctx.textAlign = "center";
+        ctx.fillText(p1Score, canvas.width/4, 100); ctx.fillText(p2Score, canvas.width*0.75, 100);
+        ctx.fillRect(p1.x, p1.y, p1.w, p1.h); ctx.fillRect(p2.x, p2.y, p2.w, p2.h);
+        ctx.fillRect(ball.x, ball.y, ball.size, ball.size);
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+</script>
+
+</body>
+</html>
